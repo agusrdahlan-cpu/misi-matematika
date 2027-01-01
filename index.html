@@ -144,6 +144,8 @@ const fresh=()=>({seen:{},kode:'',kelas:'',name:'',xp:0,streak:0,lastDay:'',stat
 let S;
 try{S=Object.assign(fresh(),JSON.parse(localStorage.getItem(KEY))||{})}catch(e){S=fresh()}
 S.seen=S.seen||{};
+// versi lama menandai bab sudah dilihat padahal materinya belum tampil: tampilkan sekali lagi
+if(S.v!==2){S.seen={};S.v=2;}
 
 /* ---------- Kirim progres ke guru lewat Microsoft Forms (sukarela, disalin-tempel siswa) ---------- */
 const FORM_URL='https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=A9Ld9zIc1EOZOykx16CQgL63BgNld5BGkVOJn7NJSH1URVg2TU1CRExOTTFSTDRZM1NUUFg4TlZPTy4u';
@@ -229,14 +231,16 @@ function mascot(mood='happy'){
 /* ---------- Utilitas matematika & soal ---------- */
 const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const pick=a=>a[R(0,a.length-1)];
-const sg=n=>n<0?`- ${-n}`:`+ ${n}`;
-const sgx=n=>n<0?`- ${-n}x`:`+ ${n}x`;
+// penulisan baku: x (bukan 1x), dan suku 0 tidak ditulis
+const cx=n=>n===1?'x':n===-1?'-x':`${n}x`;
+const sg=n=>n===0?'':n<0?` - ${-n}`:` + ${n}`;
+const sgx=n=>n===0?'':n<0?` - ${cx(-n)}`:` + ${cx(n)}`;
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=R(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
-function distract(ans,extra=[],step=1,spread=5){
+function distract(ans,extra=[],step=1,spread=5,min=-Infinity){
   const s=new Set();
-  for(const e of extra) if(e!==ans) s.add(e);
+  for(const e of extra) if(e!==ans&&e>=min) s.add(e);
   let g=0;
-  while(s.size<3&&g++<200){const v=ans+step*R(-spread,spread); if(v!==ans) s.add(v);}
+  while(s.size<3&&g++<200){const v=ans+step*R(-spread,spread); if(v!==ans&&v>=min) s.add(v);}
   return [...s].slice(0,3);
 }
 
@@ -244,38 +248,39 @@ function genLin(d){
   const x=R(-10,10);
   if(d<3){
     const a=d===1?R(2,5):R(2,9), b=R(-15,15)||3, c=a*x+b;
-    return {text:`Tentukan nilai x dari persamaan:\n\n${a}x ${sg(b)} = ${c}`,
+    return {text:`Tentukan nilai x dari persamaan:\n\n${cx(a)}${sg(b)} = ${c}`,
       ans:x, wrong:distract(x,[-x,a*x,c],1,4),
       exp:`Pindahkan konstanta: ${a}x = ${c} − (${b}) = ${a*x}.<br>Bagi kedua ruas dengan ${a}: x = <b>${x}</b>.`};
   }
   let a,c;
   do{a=R(3,9);c=R(-3,8);}while(c===a||c===0);
   const b=R(-12,12), e=(a-c)*x+b, k=a-c;
-  return {text:`Tentukan nilai x dari persamaan:\n\n${a}x ${sg(b)} = ${c}x ${sg(e)}`,
+  return {text:`Tentukan nilai x dari persamaan:\n\n${cx(a)}${sg(b)} = ${cx(c)}${sg(e)}`,
     ans:x, wrong:distract(x,[-x],1,4),
-    exp:`Kumpulkan suku x di kiri: ${k}x = ${e} − (${b}) = ${k*x}.<br>Bagi dengan ${k}: x = <b>${x}</b>.`};
+    exp:`Kumpulkan suku x di kiri: ${cx(k)} = ${e} − (${b}) = ${k*x}.<br>${k===1?'Jadi':`Bagi dengan ${k}:`} x = <b>${x}</b>.`};
 }
 
+const price=()=>R(2,50)*5000; // Rp 10.000 sampai Rp 250.000
 function genPct(d){
   if(d<3){
-    const base=R(1,40)*100, p=d===1?pick([10,20,25,50]):pick([5,15,30,40,75]);
+    const base=price(), p=d===1?pick([10,20,25,50]):pick([5,15,30,40,75]);
     const up=d===1?true:Math.random()<.5;
     const delta=base*p/100, ans=up?base+delta:base-delta;
     return {rp:true,
       text:`Harga sebuah barang Rp ${money(base)} ${up?`dinaikkan ${p}%`:`didiskon ${p}%`}.\n\nBerapa harga akhirnya?`,
-      ans, wrong:distract(ans,[up?base-delta:base+delta],100,6),
+      ans, wrong:distract(ans,[up?base-delta:base+delta],1000,6,1),
       exp:`${up?'Kenaikan':'Diskon'} ${p}% dari Rp ${money(base)} = Rp ${money(delta)}.<br>Harga akhir = Rp ${money(ans)}.`};
   }
   let base,p,q,ans;
   for(;;){
-    p=pick([10,20,25,50]); q=pick([10,20,25,50]); base=R(1,40)*100;
+    p=pick([10,20,25,50]); q=pick([10,20,25,50]); base=price();
     const v=base*(100+p)*(100-q);
     if(v%10000===0){ans=v/10000;break;}
   }
   const mid=base*(100+p)/100, mis=base*(100+p-q)/100;
   return {rp:true,
     text:`Harga sebuah barang Rp ${money(base)} dinaikkan ${p}%, lalu diturunkan ${q}%.\n\nBerapa harga akhirnya?`,
-    ans, wrong:distract(ans,[mis,mid],100,6),
+    ans, wrong:distract(ans,[mis,mid],1000,6,1),
     exp:`Naik ${p}%: Rp ${money(base)} → Rp ${money(mid)}.<br>Turun ${q}%: Rp ${money(mid)} → Rp ${money(ans)}.<br><span class="small">Perubahan kedua dihitung dari harga yang sudah berubah, jadi persentasenya tidak dijumlahkan begitu saja.</span>`};
 }
 
@@ -285,7 +290,7 @@ function genKuad(d){
   let r1,r2;
   do{r1=R(-rng,rng);r2=R(-rng,rng);}while(r1===0||r2===0||r1===r2||r1+r2===0);
   const b=-a*(r1+r2), c=a*r1*r2;
-  const eq=`${a===1?'':a}x² ${sgx(b)} ${sg(c)} = 0`;
+  const eq=`${a===1?'':a}x²${sgx(b)}${sg(c)} = 0`;
   return {text:`Salah satu akar dari persamaan\n\n${eq}\n\nadalah x = ${r1}.\nBerapa akar yang lainnya?`,
     ans:r2, wrong:distract(r2,[-r2,r1,-r1],1,3),
     exp:`Jumlah akar = −b/a = ${-b}/${a} = ${(-b)/a}.<br>Akar lainnya = ${(-b)/a} − (${r1}) = <b>${r2}</b>.<br><span class="small">Cek: ${r1} × ${r2} = ${r1*r2} = c/a.</span>`};
@@ -344,7 +349,7 @@ function startMission(t){
 function beginMission(t){
   S.seen[t]=S.diff[t]-1; save();
   M={topic:t,queue:Array.from({length:5},()=>({t,retry:false})),i:0,answered:false,picked:-1,fb:'',
-     combo:0,bestCombo:0,cc:0,cw:0,mistakes:0,correct:0,xpGain:0,levelBefore:lvl(),mood:'happy'};
+     combo:0,bestCombo:0,up:false,cc:0,cw:0,mistakes:0,correct:0,xpGain:0,levelBefore:lvl(),mood:'happy'};
   setNav(null);
   nextQ();
 }
@@ -503,12 +508,12 @@ function choose(i){
     M.mood='happy';
     if(M.cc>=3){
       M.cc=0;
-      if(S.diff[it.t]<3){S.diff[it.t]++;}
+      M.up=true;   // naik bab setelah misi selesai, supaya materinya dibaca dulu
     }
     M.fb=`<div class="feedback ok pop"><b>+${gain} XP</b>${M.combo>=3?` · 🔥 combo ${M.combo}`:''}<br>${M.cur.exp}</div>`;
   }else{
     M.combo=0; M.cc=0; M.cw++; M.mistakes++; M.mood='sad';
-    if(M.cw>=2){M.cw=0; if(S.diff[it.t]>1) S.diff[it.t]--;}
+    if(M.cw>=2){M.cw=0; M.up=false; if(S.diff[it.t]>1) S.diff[it.t]--;}
     M.queue.splice(Math.min(M.i+3,M.queue.length),0,{t:it.t,retry:true});
     M.fb=`<div class="feedback bad pop">Jawaban yang benar: <b>${fmtVal(M.cur,M.cur.ans)}</b><br>${M.cur.exp}</div>`;
   }
@@ -537,6 +542,7 @@ function badgeHTML(k,got=true){
 }
 
 function endMission(){
+  if(M.up&&S.diff[M.topic]<3) S.diff[M.topic]++;
   const perfect=M.mistakes===0&&M.queue.length===5;
   S.missions++;
   todayStreak();
@@ -552,7 +558,6 @@ function endMission(){
   const after=lvl();
   const newCh=S.diff[M.topic]-1;
   const unlock=newCh>(S.seen[M.topic]??-1);
-  if(unlock){S.seen[M.topic]=newCh; save();}
   const up=after>M.levelBefore;
   LAST_SUM=[S.kode||'TANPA-KODE',S.kelas||'-',TOPIC[M.topic].name,'Tingkat '+S.diff[M.topic],'benar '+M.correct,'salah '+M.mistakes,'XP '+M.xpGain].join(' | ');
   app.innerHTML=`
@@ -717,7 +722,7 @@ function resetAll(){
   }
   resetArmed=false;
   try{localStorage.removeItem(KEY);}catch(e){}
-  S=fresh(); home();
+  S=fresh(); S.v=2; home();
 }
 
 home();
